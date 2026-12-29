@@ -1,5 +1,5 @@
-var CACHE='bdv-1.20.0';
-var ASSETS=['./','./index.html','./app.enc?v=1.20.0','./manifest.webmanifest','./icon.png'];
+var CACHE='bdv-1.20.1-f4c060425b87';
+var ASSETS=['./','./index.html','./app.enc?h=f4c060425b87','./manifest.webmanifest','./icon.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS);}).then(function(){return self.skipWaiting();}));
 });
@@ -11,7 +11,7 @@ self.addEventListener('activate',function(e){
 self.addEventListener('fetch',function(e){
   if(e.request.method!=='GET')return;
   var url=e.request.url;
-  if(url.indexOf('app.enc?v=1.20.0')>=0){
+  if(url.indexOf('app.enc?h=f4c060425b87')>=0){
     e.respondWith(caches.match(e.request).then(function(r){
       return r||fetch(e.request).then(function(net){
         var cp=net.clone();caches.open(CACHE).then(function(c){c.put(e.request,cp);});return net;
