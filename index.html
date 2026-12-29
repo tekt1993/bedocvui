@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bé Đọc Vui">
+<meta name="theme-color" content="#ffcf4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
 <title>Bé Đọc Vui</title>
 <style>
 body{margin:0;font-family:"Avenir Next",ui-rounded,system-ui,sans-serif;background:#fff7e8;color:#263147}
-#lock{max-width:420px;margin:12vh auto;padding:20px;text-align:center}
+#lock{max-width:420px;margin:10vh auto;padding:20px;text-align:center}
 #lock h1{font-size:28px}#lock input[type=password],#lock input[type=text]{width:100%;box-sizing:border-box;font-size:22px;padding:14px;border-radius:14px;border:3px solid #ffcf4a;text-align:center}
 #lock button{font:inherit;font-size:24px;font-weight:700;background:#ffcf4a;border:0;border-radius:22px;padding:14px 40px;margin:14px}
 #lock label{display:block;margin:8px;font-size:17px}#msg{min-height:26px;color:#a4502f}
+#prog{height:12px;background:#eadfc5;border-radius:8px;overflow:hidden;margin:10px auto;max-width:300px;display:none}
+#prog i{display:block;height:100%;width:0;background:#55b06a;transition:width .15s}
+#pwa{font-size:14px;color:#6b7388;margin-top:16px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -21,12 +30,17 @@ body{margin:0;font-family:"Avenir Next",ui-rounded,system-ui,sans-serif;backgrou
   <label><input id="show" type="checkbox"> Hiện mật khẩu</label>
   <label><input id="keep" type="checkbox" checked> Nhớ máy này</label>
   <button type="submit">Mở</button>
+  <div id="prog"><i></i></div>
   <div id="msg"></div>
+  <div id="pwa"></div>
 </form>
 <script>
 (function () {
   var SALT = 'P3EuEZ+6JXR1k+NkkeSSXA==', ROUNDS = 600000, STORE = 'bedocvui_key';
   var form = document.getElementById('lock'), pw = document.getElementById('pw'), msg = document.getElementById('msg');
+  var prog = document.getElementById('prog'), bar = prog.firstChild, pwa = document.getElementById('pwa');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  if (!window.navigator.standalone) pwa.textContent = 'Mẹo iPad: bấm Chia sẻ → Thêm vào Màn hình chính để mở nhanh và dùng không cần mạng.';
   function bytes(b64) { return Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); }); }
   function b64(buf) { var s = ''; new Uint8Array(buf).forEach(function (c) { s += String.fromCharCode(c); }); return btoa(s); }
   function derive(word) {
@@ -36,7 +50,31 @@ body{margin:0;font-family:"Avenir Next",ui-rounded,system-ui,sans-serif;backgrou
   }
   var file = null;
   function load() {
-    file = file || fetch('app.enc?v=1.19.1').then(function (r) { if (!r.ok) throw new Error('net'); return r.arrayBuffer(); }).catch(function (e) { file = null; throw new Error('net'); });
+    if (file) return file;
+    prog.style.display = 'block'; bar.style.width = '5%';
+    file = fetch('app.enc?v=1.20.0').then(function (r) {
+      if (!r.ok) throw new Error('net');
+      var total = +(r.headers.get('content-length') || 0);
+      if (!r.body || !r.body.getReader) return r.arrayBuffer();
+      var reader = r.body.getReader(), chunks = [], got = 0;
+      return (function pump() {
+        return reader.read().then(function (res) {
+          if (res.done) {
+            var out = new Uint8Array(got), at = 0;
+            chunks.forEach(function (c) { out.set(c, at); at += c.length; });
+            bar.style.width = '100%'; msg.textContent = 'Đang giải mã…';
+            return out.buffer;
+          }
+          chunks.push(res.value); got += res.value.length;
+          if (total) {
+            var pct = Math.min(99, Math.round(got * 100 / total));
+            bar.style.width = pct + '%';
+            msg.textContent = 'Đang tải… ' + pct + '%';
+          }
+          return pump();
+        });
+      })();
+    }).catch(function () { file = null; prog.style.display = 'none'; throw new Error('net'); });
     return file;
   }
   function open(raw) {
